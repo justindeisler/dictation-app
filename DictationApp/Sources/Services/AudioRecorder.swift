@@ -90,6 +90,7 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
         }
 
         recorder.delegate = self
+        recorder.isMeteringEnabled = true  // feeds the recording pill's waveform
 
         // Prepare and start recording
         recorder.prepareToRecord()
@@ -180,6 +181,14 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
         }
 
         return url
+    }
+
+    /// Input level 0…1 for the recording pill's waveform; 0 when not recording.
+    var normalizedLevel: Float {
+        guard isRecording, let recorder else { return 0 }
+        recorder.updateMeters()
+        // Speech sits roughly between -50 dB (quiet) and -10 dB (loud).
+        return max(0, min(1, (recorder.averagePower(forChannel: 0) + 50) / 40))
     }
 
     /// Resolve the pending finalization continuation exactly once.

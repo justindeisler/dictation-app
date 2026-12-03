@@ -95,6 +95,13 @@ final class HotkeyManager {
                 Task {
                     await TranscriptionManager.shared.handleRecordingCompletion(audioURL: recordingURL)
                 }
+            } else {
+                // No usable file: still end the lifecycle so the icon and pill reset.
+                NotificationCenter.default.post(
+                    name: .transcriptionDidFail,
+                    object: nil,
+                    userInfo: ["error": APIError.invalidResponse]
+                )
             }
         } else if recorder.isFinalizing {
             // Hotkey pressed during the AAC flush window of a previous recording.

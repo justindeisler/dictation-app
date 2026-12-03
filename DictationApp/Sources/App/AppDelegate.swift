@@ -236,6 +236,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
     // MARK: - Menu Bar Icon
 
     func updateMenuBarIcon(state: MenuBarIconState) {
+        RecordingPillController.shared.update(for: state)
         guard let button = statusItem?.button else { return }
         currentIconState = state
 
