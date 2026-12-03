@@ -20,9 +20,9 @@ A step-by-step guide to install DictationApp on your Mac. No programming experie
 No Xcode or developer tools needed.
 
 1. Go to the [latest release](https://github.com/justindeisler/dictation-app/releases/latest)
-2. Download **DictationApp-macOS.zip**
-3. Open your Downloads folder and double-click the ZIP to unzip it
-4. Drag **DictationApp.app** into your **Applications** folder
+2. Download **DictationApp-macOS.dmg**
+3. Open your Downloads folder and double-click the DMG — a window opens with the app and an Applications folder
+4. Drag **DictationApp** onto the **Applications** folder, then eject the DMG (drive icon in Finder's sidebar)
 
 > **First launch — Gatekeeper warning:** Because the app isn't signed with an Apple Developer certificate, macOS will block it the first time. Easiest fix: open Terminal and run `xattr -dr com.apple.quarantine /Applications/DictationApp.app`, then open the app normally. Alternatively, try to open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway** (on macOS 15+ right-click → Open no longer works). You only need to do this once per version.
 
@@ -172,7 +172,7 @@ chmod +x install.sh
 
 ## Updating DictationApp
 
-**Pre-built download:** Go to the [releases page](https://github.com/justindeisler/dictation-app/releases/latest), download the latest ZIP, and replace the app in your Applications folder.
+**Pre-built download:** Go to the [releases page](https://github.com/justindeisler/dictation-app/releases/latest), download the latest DMG, and drag the app onto Applications again (choose **Replace**).
 
 **Built from source:** Download the latest code (re-download the ZIP or `git pull`) and run `./install.sh` again — it will replace the old version.
 

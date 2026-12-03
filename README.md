@@ -24,8 +24,8 @@ Works great with groq's free tier ai speech-to-text model for a single person.
 
 ### Download (no Xcode needed)
 
-1. Download **DictationApp-macOS.zip** from the [latest release](https://github.com/justindeisler/dictation-app/releases/latest)
-2. Unzip and drag **DictationApp.app** to your Applications folder
+1. Download **DictationApp-macOS.dmg** from the [latest release](https://github.com/justindeisler/dictation-app/releases/latest)
+2. Open the DMG and drag **DictationApp** onto the **Applications** folder in the window
 3. Allow it once past Gatekeeper (the app is not notarized). In Terminal run:
    ```bash
    xattr -dr com.apple.quarantine /Applications/DictationApp.app

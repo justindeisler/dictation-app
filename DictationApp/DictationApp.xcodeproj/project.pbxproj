@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E40000671234567890123456 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = E40000661234567890123456 /* AppIcon.icon */; };
 		E40000011234567890123456 /* DictationAppApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000001234567890123456 /* DictationAppApp.swift */; };
 		E40000031234567890123456 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000021234567890123456 /* AppDelegate.swift */; };
 		E40000051234567890123456 /* KeychainAccess in Frameworks */ = {isa = PBXBuildFile; productRef = E40000041234567890123456 /* KeychainAccess */; };
@@ -29,6 +30,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		E40000661234567890123456 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		E40000001234567890123456 /* DictationAppApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationAppApp.swift; sourceTree = "<group>"; };
 		E40000021234567890123456 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		E40000061234567890123456 /* DictationApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DictationApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -70,6 +72,7 @@
 				E400000B1234567890123456 /* Sources */,
 				E40000071234567890123456 /* Info.plist */,
 				E40000081234567890123456 /* DictationApp.entitlements */,
+				E40000661234567890123456 /* AppIcon.icon */,
 				E400000C1234567890123456 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -204,6 +207,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E40000671234567890123456 /* AppIcon.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

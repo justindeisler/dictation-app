@@ -39,13 +39,16 @@ jobs:
           xattr -cr build/Build/Products/Release/DictationApp.app
           codesign --force --sign - --entitlements DictationApp/DictationApp.entitlements --deep build/Build/Products/Release/DictationApp.app
 
-      - name: Zip app
+      - name: Create DMG
         run: |
-          cd build/Build/Products/Release
-          zip -r -y "$GITHUB_WORKSPACE/DictationApp-macOS.zip" DictationApp.app
+          # Disk image with the app next to an Applications link, so users drag to install
+          mkdir dmg
+          ditto build/Build/Products/Release/DictationApp.app dmg/DictationApp.app
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname DictationApp -srcfolder dmg -ov -format UDZO DictationApp-macOS.dmg
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: DictationApp-macOS.zip
+          files: DictationApp-macOS.dmg
           generate_release_notes: true
