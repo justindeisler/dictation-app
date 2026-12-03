@@ -121,10 +121,11 @@ final class APIClient: Sendable {
     /// - Parameters:
     ///   - audioURL: URL to the WAV audio file
     ///   - language: Optional language code (e.g., "en", "de"). nil for auto-detection.
+    ///   - model: Groq Whisper model id ("whisper-large-v3" or "whisper-large-v3-turbo").
     ///   - prompt: Optional context prompt (≤224 tokens) to bias vocabulary, punctuation,
     ///             and homophone resolution. Crucial for technical terms like "Claude" vs "Cloud".
     /// - Returns: TranscriptionResult containing the transcribed text
-    func transcribe(audioURL: URL, language: String?, prompt: String? = nil) async throws -> TranscriptionResult {
+    func transcribe(audioURL: URL, language: String?, model: String, prompt: String? = nil) async throws -> TranscriptionResult {
         // Validate file exists and check size
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: audioURL.path) else {
@@ -174,10 +175,10 @@ final class APIClient: Sendable {
         body.append(audioData)
         body.append("\r\n")
 
-        // Add model field (TRX-02: whisper-large-v3-turbo)
+        // Add model field (user-selectable in Settings)
         body.append("--\(boundary)\r\n")
         body.append("Content-Disposition: form-data; name=\"model\"\r\n\r\n")
-        body.append("whisper-large-v3-turbo\r\n")
+        body.append("\(model)\r\n")
 
         // Add language field if specified
         if let language = language, language != "auto" {

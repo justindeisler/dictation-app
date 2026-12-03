@@ -10,7 +10,7 @@ Works great with groq's free tier ai speech-to-text model for a single person.
 - **Global hotkey** (Option+Space by default, customizable) to start/stop recording
 - **Instant paste** — transcription is automatically pasted into the frontmost app
 - **Menu bar only** — no Dock icon, stays out of your way
-- **Groq Whisper API** — fast, accurate transcription powered by `whisper-large-v3-turbo`
+- **Groq Whisper API** — accurate transcription powered by `whisper-large-v3` (switch to the faster `whisper-large-v3-turbo` in Settings)
 - **Multiple languages** — select your preferred transcription language in settings
 - **Secure** — API key stored in macOS Keychain, never written to disk
 - **Launch at login** — optional, configurable in settings
@@ -26,8 +26,14 @@ Works great with groq's free tier ai speech-to-text model for a single person.
 
 1. Download **DictationApp-macOS.zip** from the [latest release](https://github.com/justindeisler/dictation-app/releases/latest)
 2. Unzip and drag **DictationApp.app** to your Applications folder
-3. Right-click the app and choose **Open** (required once for Gatekeeper)
-4. Click the menu bar icon, open **Settings**, and paste your [Groq API key](https://console.groq.com/keys)
+3. Allow it once past Gatekeeper (the app is not notarized). In Terminal run:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/DictationApp.app
+   ```
+   Or open the app, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+4. Click the menu bar icon, open **Settings**, and paste your [Groq API key](https://console.groq.com/keys) (free)
+5. Allow microphone access when asked, and enable DictationApp under **System Settings → Privacy & Security → Accessibility** (needed for auto-paste)
+6. Press **Option+Space** to start recording, press it again to stop. The text is pasted where your cursor is.
 
 ### Build from Source
 

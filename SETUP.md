@@ -24,7 +24,7 @@ No Xcode or developer tools needed.
 3. Open your Downloads folder and double-click the ZIP to unzip it
 4. Drag **DictationApp.app** into your **Applications** folder
 
-> **First launch — Gatekeeper warning:** Because the app isn't signed with an Apple Developer certificate, macOS will block it the first time. To open it: **right-click** (or Control-click) DictationApp.app, choose **Open**, then click **Open** in the dialog. You only need to do this once.
+> **First launch — Gatekeeper warning:** Because the app isn't signed with an Apple Developer certificate, macOS will block it the first time. Easiest fix: open Terminal and run `xattr -dr com.apple.quarantine /Applications/DictationApp.app`, then open the app normally. Alternatively, try to open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway** (on macOS 15+ right-click → Open no longer works). You only need to do this once per version.
 
 ### Option B: Build from Source
 

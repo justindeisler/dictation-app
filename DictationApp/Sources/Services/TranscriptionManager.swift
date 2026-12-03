@@ -36,6 +36,8 @@ final class TranscriptionManager {
         // Stored by SettingsView @AppStorage("transcriptionLanguage")
         let languagePreference = UserDefaults.standard.string(forKey: "transcriptionLanguage") ?? "auto"
         let language: String? = languagePreference == "auto" ? nil : languagePreference
+        // Stored by SettingsView @AppStorage("transcriptionModel")
+        let model = UserDefaults.standard.string(forKey: "transcriptionModel") ?? "whisper-large-v3"
 
         // Validate recording file before sending to API
         let fileManager = FileManager.default
@@ -87,7 +89,7 @@ final class TranscriptionManager {
         do {
             let prompt = transcriptionPrompt(for: language)
             logger.info("Starting transcription for: \(audioURL.lastPathComponent, privacy: .public)")
-            let result = try await APIClient.shared.transcribe(audioURL: audioURL, language: language, prompt: prompt)
+            let result = try await APIClient.shared.transcribe(audioURL: audioURL, language: language, model: model, prompt: prompt)
             logger.info("Transcription complete: \(result.text.prefix(80), privacy: .public)")
 
             // Post notification for Phase 4 paste integration
@@ -141,26 +143,16 @@ final class TranscriptionManager {
 
     // MARK: - Whisper Prompt
 
-    /// Build the `prompt` value sent to Groq Whisper to bias vocabulary, capitalization,
-    /// and punctuation toward the user's actual domain (AI/software development with Claude Code).
+    /// Build the `prompt` sent to Groq Whisper so names like "Claude" aren't heard as "Cloud".
     ///
-    /// Language-aware on purpose: a full English sentence in the prompt would bias `auto`
-    /// detection toward English. For `auto` we use bare terminology (no sentence structure
-    /// → no language bias). For explicit `en`/`de` we provide a punctuated sample so Whisper
-    /// mimics that punctuation style. ~120 tokens max (Whisper limit is ~224).
+    /// Kept short on purpose: long vocabulary prompts make Whisper insert words that were never
+    /// spoken, and an English term list pushed German dictation toward English ("Thank you.").
+    /// `auto` gets bare names only (no sentence structure → no language bias).
     private func transcriptionPrompt(for language: String?) -> String {
         switch language {
-        case "en":
-            return """
-            Working with Claude Code, ChatGPT, and the Anthropic API. I use TypeScript, Python, Swift, and Rust to build AI-powered applications. The MCP server connects to backends via REST and GraphQL endpoints. After refactoring the async function, I deploy via GitHub Actions and verify on Vercel. Topics include LLMs, RAG, embeddings, vector databases, prompt engineering, agents, and tool use. Frameworks: React, Next.js, Vue, Svelte, Tauri, Supabase, Tailwind.
-            """
-        case "de":
-            return """
-            Ich arbeite mit Claude Code, ChatGPT und der Anthropic-API. Ich nutze TypeScript, Python, Swift und Rust, um KI-gestützte Anwendungen zu bauen. Der MCP-Server verbindet Backends über REST und GraphQL. Nach dem Refactoring der async-Funktion deploye ich über GitHub Actions und verifiziere auf Vercel. Themen: LLMs, RAG, Embeddings, Vektor-Datenbanken, Prompt Engineering, Agents, Tool Use. Frameworks: React, Next.js, Vue, Svelte, Tauri, Supabase, Tailwind.
-            """
-        default:
-            // language == nil (auto-detect): bare vocabulary list, no sentence structure → no language bias.
-            return "Claude Code, Anthropic, ChatGPT, OpenAI, Cursor, Sonnet, Opus, Haiku, MCP, RAG, LLM, async, await, TypeScript, Python, Swift, Rust, GitHub, Docker, Kubernetes, AWS, Vercel, Supabase, React, Next.js, Vue, Svelte, REST, GraphQL, JSON, YAML, SQL, PostgreSQL, MongoDB, Redis, webhook, repository, refactor, deployment, debugging, framework, callback, idempotent, prompt engineering, vector database, embedding, agent, tool use."
+        case "en": return "I'm working with Claude Code and the Anthropic API."
+        case "de": return "Ich arbeite mit Claude Code und der Anthropic-API."
+        default: return "Claude, Claude Code, Anthropic"
         }
     }
 }

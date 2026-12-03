@@ -10,6 +10,9 @@ struct SettingsView: View {
     @AppStorage("transcriptionLanguage") private var languagePreference: String = "auto"
     @State private var originalLanguagePreference: String = "auto"
 
+    @AppStorage("transcriptionModel") private var modelPreference: String = "whisper-large-v3"
+    @State private var originalModelPreference: String = "whisper-large-v3"
+
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -41,6 +44,12 @@ struct SettingsView: View {
                     Text("Specifying a language improves accuracy and speed")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+
+                    Picker("Model", selection: $modelPreference) {
+                        Text("Accurate (large-v3)").tag("whisper-large-v3")
+                        Text("Fast (turbo)").tag("whisper-large-v3-turbo")
+                    }
+                    .pickerStyle(.segmented)
                 } header: {
                     Text("Transcription")
                         .font(.headline)
@@ -57,6 +66,7 @@ struct SettingsView: View {
                 Button("Cancel") {
                     apiKey = originalAPIKey  // Discard API key changes
                     languagePreference = originalLanguagePreference  // Discard language changes
+                    modelPreference = originalModelPreference
                     closeWindow()
                 }
                 .keyboardShortcut(.cancelAction)
@@ -83,7 +93,7 @@ struct SettingsView: View {
             .padding()
             .background(Color(nsColor: .windowBackgroundColor))
         }
-        .frame(width: 500, height: 320)
+        .frame(width: 500, height: 370)
         .onAppear {
             loadCurrentSettings()
         }
@@ -98,7 +108,8 @@ struct SettingsView: View {
     private var hasChanges: Bool {
         let apiKeyChanged = !apiKey.isEmpty && apiKey != originalAPIKey
         let languageChanged = languagePreference != originalLanguagePreference
-        return apiKeyChanged || languageChanged
+        let modelChanged = modelPreference != originalModelPreference
+        return apiKeyChanged || languageChanged || modelChanged
     }
 
     private func loadCurrentSettings() {
@@ -107,6 +118,7 @@ struct SettingsView: View {
             originalAPIKey = savedKey
         }
         originalLanguagePreference = languagePreference
+        originalModelPreference = modelPreference
     }
 
     private func validateAndSave() async {
@@ -127,6 +139,7 @@ struct SettingsView: View {
             // (Language is already saved via @AppStorage)
             originalAPIKey = apiKey
             originalLanguagePreference = languagePreference
+            originalModelPreference = modelPreference
 
             // Close window on success
             await MainActor.run {

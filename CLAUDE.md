@@ -32,7 +32,7 @@ Menu bar-only macOS app (`LSUIElement=true`) that records speech, sends it to Gr
 
 ### Core Flow
 
-**Hotkey (Option+Space)** → `HotkeyManager` → `AudioRecorder.startRecording()` (16kHz mono WAV to temp file) → **Hotkey again** → `AudioRecorder.stopRecording()` → posts `recordingDidStop` notification → `TranscriptionManager` picks it up → `APIClient.transcribe()` (multipart POST to `api.groq.com/openai/v1/audio/transcriptions`, model `whisper-large-v3-turbo`) → `PasteManager.pasteText()` (writes to clipboard, simulates Cmd+V via Accessibility API)
+**Hotkey (Option+Space)** → `HotkeyManager` → `AudioRecorder.startRecording()` (16kHz mono WAV to temp file) → **Hotkey again** → `AudioRecorder.stopRecording()` → posts `recordingDidStop` notification → `TranscriptionManager` picks it up → `APIClient.transcribe()` (multipart POST to `api.groq.com/openai/v1/audio/transcriptions`, model `whisper-large-v3` by default, `whisper-large-v3-turbo` selectable in Settings via `@AppStorage("transcriptionModel")`) → `PasteManager.pasteText()` (writes to clipboard, simulates Cmd+V via Accessibility API)
 
 ### Wiring
 
