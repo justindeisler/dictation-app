@@ -81,6 +81,10 @@ DictationApp needs two macOS permissions:
 
 You'll be prompted to grant these on first use. They can be managed in System Settings → Privacy & Security.
 
+### Updates
+
+DictationApp checks for a new release once a day. When one is out, a card in the top-right corner lists what's new: click **Update** to install it (the app restarts and shows what changed), or **Later**. Nothing is installed without your click. **Check for Updates...** in the menu checks right away.
+
 ## Architecture
 
 ```
@@ -101,9 +105,11 @@ DictationApp/
 │   │   ├── NotificationThrottler.swift # Rate-limited notifications
 │   │   ├── PasteManager.swift       # Clipboard + simulated Cmd+V paste
 │   │   ├── PermissionManager.swift  # Microphone & accessibility checks
-│   │   └── TranscriptionManager.swift # Orchestrates record → transcribe → paste
+│   │   ├── TranscriptionManager.swift # Orchestrates record → transcribe → paste
+│   │   └── UpdateManager.swift      # Update check and install via Sparkle
 │   └── Views/
-│       └── SettingsView.swift       # SwiftUI settings window
+│       ├── SettingsView.swift       # SwiftUI settings window
+│       └── UpdatePopup.swift        # Glass card for updates and "What's new"
 ├── DictationApp.entitlements        # audio-input + apple-events
 └── Info.plist                       # App configuration
 ```
@@ -112,16 +118,17 @@ The app follows a **services architecture**: `AppDelegate` sets up the menu bar 
 
 ## Dependencies
 
-Both dependencies are managed via Swift Package Manager and resolve automatically when you open the project in Xcode.
+All dependencies are managed via Swift Package Manager and resolve automatically when you open the project in Xcode.
 
 | Package | Version | Purpose |
 |---------|---------|---------|
 | [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) | 2.4.0 | Global hotkey registration |
 | [KeychainAccess](https://github.com/kishikawakatsumi/KeychainAccess) | 4.2.2 | Secure API key storage |
+| [Sparkle](https://github.com/sparkle-project/Sparkle) | 2.10.1 | In-app updates (download, signature check, install) |
 
 ## Note on Team ID
 
-The project file (`project.pbxproj`) contains a Team ID (`YR4WG4W3YG`). This is the original developer's Apple signing identity — it's standard for Xcode projects and not a security concern. The install script bypasses this with ad-hoc signing, so you don't need to change it. If you build manually in Xcode, replace it with your own Team ID.
+The project file (`project.pbxproj`) contains a Team ID (`YR4WG4W3YG`). This is the original developer's Apple signing identity — it's standard for Xcode projects and not a security concern. The install script signs the app itself (with the maintainer's certificate if present, otherwise ad-hoc), so you don't need to change it. If you build manually in Xcode, replace it with your own Team ID.
 
 ## License
 

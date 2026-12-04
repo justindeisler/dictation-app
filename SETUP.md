@@ -24,7 +24,7 @@ No Xcode or developer tools needed.
 3. Open your Downloads folder and double-click the DMG — a window opens with the app and an Applications folder
 4. Drag **DictationApp** onto the **Applications** folder, then eject the DMG (drive icon in Finder's sidebar)
 
-> **First launch — Gatekeeper warning:** Because the app isn't signed with an Apple Developer certificate, macOS will block it the first time. Easiest fix: open Terminal and run `xattr -dr com.apple.quarantine /Applications/DictationApp.app`, then open the app normally. Alternatively, try to open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway** (on macOS 15+ right-click → Open no longer works). You only need to do this once per version.
+> **First launch — Gatekeeper warning:** Because the app isn't signed with an Apple Developer certificate, macOS will block it the first time. Easiest fix: open Terminal and run `xattr -dr com.apple.quarantine /Applications/DictationApp.app`, then open the app normally. Alternatively, try to open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway** (on macOS 15+ right-click → Open no longer works). You only need to do this once; updates installed from inside the app don't ask again.
 
 ### Option B: Build from Source
 
@@ -171,6 +171,10 @@ chmod +x install.sh
 ---
 
 ## Updating DictationApp
+
+**From version 1.4.0 on, the app updates itself on your click.** Once a day it checks for a new version. When one is out, a card in the top-right corner lists what's new: click **Update** and DictationApp downloads, installs and restarts itself, then shows what changed. **Later** reminds you the next day. **Check for Updates...** in the menu bar menu checks right away.
+
+**Coming from 1.3.x or older:** install 1.4.0 once by hand as described below. Because 1.4.0 is signed differently, macOS asks one last time: choose **Always Allow** when DictationApp wants to use your keychain, and switch DictationApp off and on again under **System Settings → Privacy & Security → Accessibility**. Updates after that keep both.
 
 **Pre-built download:** Go to the [releases page](https://github.com/justindeisler/dictation-app/releases/latest), download the latest DMG, and drag the app onto Applications again (choose **Replace**).
 

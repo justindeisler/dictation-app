@@ -11,9 +11,14 @@ permissions:
 jobs:
   build-and-release:
     runs-on: macos-latest
+    env:
+      # Fixed identity keeps users' Accessibility and Keychain permissions across updates.
+      SIGN_IDENTITY: DictationApp Signing
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # release notes list the commits since the previous tag
 
       - name: Resolve SPM dependencies
         run: |
@@ -23,10 +28,13 @@ jobs:
 
       - name: Build
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"
           xcodebuild \
             -project DictationApp/DictationApp.xcodeproj \
             -scheme DictationApp \
             -configuration Release \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$VERSION" \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
@@ -34,10 +42,30 @@ jobs:
             -derivedDataPath build \
             -quiet
 
+      - name: Import signing certificate
+        env:
+          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          echo "$SIGNING_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$SIGNING_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+
       - name: Sign with entitlements
         run: |
-          xattr -cr build/Build/Products/Release/DictationApp.app
-          codesign --force --sign - --entitlements DictationApp/DictationApp.entitlements --deep build/Build/Products/Release/DictationApp.app
+          APP=build/Build/Products/Release/DictationApp.app
+          xattr -cr "$APP"
+          # Sparkle's helpers first, then the app alone so its entitlements aren't copied onto them.
+          codesign --force --deep --sign "$SIGN_IDENTITY" "$APP/Contents/Frameworks/Sparkle.framework"
+          codesign --force --sign "$SIGN_IDENTITY" --entitlements DictationApp/DictationApp.entitlements "$APP"
+          codesign --verify --deep --strict "$APP"
 
       - name: Create DMG
         run: |
@@ -47,8 +75,43 @@ jobs:
           ln -s /Applications dmg/Applications
           hdiutil create -volname DictationApp -srcfolder dmg -ov -format UDZO DictationApp-macOS.dmg
 
+      - name: Create appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # EdDSA signature that installed apps check against SUPublicEDKey before installing
+          SIGNATURE=$(echo "$SPARKLE_PRIVATE_KEY" | build/SourcePackages/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file - DictationApp-macOS.dmg)
+          # Notes for the update card: feat/fix commit titles since the previous tag, one per line
+          PREVIOUS=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          NOTES=$(git log --pretty=%s ${PREVIOUS:+"$PREVIOUS.."}"$GITHUB_REF_NAME" \
+            | { grep -E '^(feat|fix)(\(.+\))?!?: ' || true; } \
+            | sed -E 's/^[a-z]+(\([^)]*\))?!?: //' \
+            | awk '{ print toupper(substr($0, 1, 1)) substr($0, 2) }')
+          cat > appcast.xml <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+            <channel>
+              <title>DictationApp</title>
+              <item>
+                <title>Version $VERSION</title>
+                <pubDate>$(date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+                <sparkle:version>$VERSION</sparkle:version>
+                <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+                <description><![CDATA[$NOTES]]></description>
+                <enclosure url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/DictationApp-macOS.dmg" $SIGNATURE type="application/octet-stream"/>
+              </item>
+            </channel>
+          </rss>
+          EOF
+          xmllint --noout appcast.xml
+          cat appcast.xml
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: DictationApp-macOS.dmg
+          files: |
+            DictationApp-macOS.dmg
+            appcast.xml
           generate_release_notes: true

@@ -24,7 +24,7 @@ struct RecordingPillView: View {
             .frame(height: 28)
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
-            .glassCapsule()
+            .glass(in: Capsule())
             .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
             .scaleEffect(appeared ? 1 : 0.8)
             .padding(RecordingPillController.shadowInset)  // room for the shadow inside the panel
@@ -59,22 +59,23 @@ struct RecordingPillView: View {
     }
 }
 
-private extension View {
-    @ViewBuilder func glassCapsule() -> some View {
+/// Liquid Glass on macOS 26, frosted material before. Shared by the recording pill and the update card.
+extension View {
+    @ViewBuilder func glass<S: InsettableShape>(in shape: S) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26, *) {
-            glassEffect(.regular, in: .capsule)
+            glassEffect(.regular, in: shape)
         } else {
-            materialCapsule()
+            materialBackground(in: shape)
         }
         #else
-        materialCapsule()
+        materialBackground(in: shape)
         #endif
     }
 
-    func materialCapsule() -> some View {
-        background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
+    private func materialBackground<S: InsettableShape>(in shape: S) -> some View {
+        background(.ultraThinMaterial, in: shape)
+            .overlay(shape.strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
     }
 }
 

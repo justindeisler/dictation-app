@@ -1,11 +1,12 @@
-# AGENTS.md
+# CLAUDE.md
 
 This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
 
 ## Build & Run
 
 ```bash
-# Full build + install to /Applications (ad-hoc signed, no Apple Developer account needed)
+# Full build + install to /Applications. Version = last git tag (APP_VERSION overrides).
+# Signed with the self-signed "DictationApp Signing" certificate if it is in the keychain, else ad-hoc.
 ./install.sh
 
 # Build only (Release, unsigned)
@@ -14,10 +15,13 @@ xcodebuild -project DictationApp/DictationApp.xcodeproj -scheme DictationApp \
   CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO \
   -derivedDataPath build -quiet
 
-# Ad-hoc sign with entitlements (required for microphone + accessibility)
+# Sign: Sparkle's helpers first, then the app with entitlements (microphone + accessibility).
+# The fixed identity keeps users' Accessibility and Keychain permissions across updates ("-" = ad-hoc).
 xattr -cr build/Build/Products/Release/DictationApp.app
-codesign --force --sign - --entitlements DictationApp/DictationApp.entitlements \
-  --deep build/Build/Products/Release/DictationApp.app
+codesign --force --deep --sign "DictationApp Signing" \
+  build/Build/Products/Release/DictationApp.app/Contents/Frameworks/Sparkle.framework
+codesign --force --sign "DictationApp Signing" --entitlements DictationApp/DictationApp.entitlements \
+  build/Build/Products/Release/DictationApp.app
 
 # Resolve SPM dependencies separately
 xcodebuild -resolvePackageDependencies \
@@ -50,6 +54,7 @@ Menu bar-only macOS app (`LSUIElement=true`) that records speech, sends it to Gr
 | `PasteManager` | Clipboard write + Cmd+V simulation via `CGEventCreateKeyboardEvent` / Accessibility API |
 | `ErrorNotifier` | User-facing error notifications, uses `NotificationThrottler` (5s minimum interval per category) |
 | `KeychainManager` | Ordered list of API keys in macOS Keychain (service: `com.dictationapp.DictationApp`, key: `groq_api_keys`, legacy `groq_api_key` read as fallback); per-key block times after 429 (in memory) and audio-seconds usage (UserDefaults `apiKeyUsage`, by SHA-256 fingerprint) |
+| `UpdateManager` | Sparkle `SPUUserDriver`: checks the latest release's `appcast.xml` daily (Info.plist `SUFeedURL`), asks in a glass card (`Views/UpdatePopup.swift`) before installing, never installs on its own; shows "What's new" after an update (UserDefaults `pendingWhatsNew`) |
 
 ### Entitlements
 
@@ -61,13 +66,15 @@ Menu bar-only macOS app (`LSUIElement=true`) that records speech, sends it to Gr
 - Swift 6 strict concurrency: all UI-touching classes are `@MainActor`, `APIClient` conforms to `Sendable`
 - Error enums have a `userMessage` property for display text (see `APIError` in `APIClient.swift`)
 - `// MARK: - Section` for code organization
-- Two SPM dependencies only: `KeyboardShortcuts` (global hotkey) and `KeychainAccess` (keychain wrapper)
+- Three SPM dependencies only: `KeyboardShortcuts` (global hotkey), `KeychainAccess` (keychain wrapper) and `Sparkle` (in-app updates)
 - User preferences via `@AppStorage` / `UserDefaults` (e.g., `transcriptionLanguage`)
 - `@preconcurrency import UserNotifications` needed for Xcode 16.4+ compatibility
 
 ## CI/CD
 
-GitHub Actions workflow (`.github/workflows/release.yml`) triggers on `v*` tags, builds the app, zips it, and creates a GitHub Release with the artifact. To release:
+GitHub Actions workflow (`.github/workflows/release.yml`) triggers on `v*` tags. It builds with the tag as version, signs with the "DictationApp Signing" certificate (secrets `SIGNING_CERT_P12`, `SIGNING_CERT_PASSWORD`), creates the DMG, signs it for Sparkle (secret `SPARKLE_PRIVATE_KEY`; public key in Info.plist `SUPublicEDKey`) and publishes the DMG plus `appcast.xml`. Installed apps read `releases/latest/download/appcast.xml`. The update card lists the `feat:`/`fix:` commit titles since the previous tag, so write those for users.
+
+The certificate and the Sparkle key (generate_keys account `dictationapp`) also live in the maintainer's login keychain; GitHub secrets can't be read back. Losing the Sparkle key means every user reinstalls by hand once. To release:
 
 ```bash
 git tag v1.x.x && git push origin v1.x.x

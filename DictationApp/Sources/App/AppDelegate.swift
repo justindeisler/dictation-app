@@ -51,6 +51,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         setupTranscriptionObservers()     // NEW: Wire transcription to paste
         setupPermissions()                // Request permissions at launch
         HotkeyManager.shared.setupHotkey()
+        UpdateManager.shared.start()      // Daily update check, "What's new" after an update
     }
 
     // MARK: - Permission Setup
@@ -425,11 +426,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
     }
 
     @objc func checkForUpdates() {
-        // Placeholder - deferred to future enhancement
-        let alert = NSAlert()
-        alert.messageText = "Check for Updates"
-        alert.informativeText = "You're running the latest version."
-        alert.runModal()
+        UpdateManager.shared.checkForUpdates()
     }
 
     @objc func showShortcuts() {

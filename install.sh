@@ -62,12 +62,17 @@ if [ ! -d "$PROJECT_DIR/$APP_NAME.xcodeproj" ]; then
 fi
 
 # ── Build the app ─────────────────────────────
-info "Building $APP_NAME (this may take a minute on first run)..."
+# Version of the last release tag (APP_VERSION overrides), so the update check compares correctly.
+APP_VERSION="${APP_VERSION:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')}"
+APP_VERSION="${APP_VERSION:-1.0}"
+info "Building $APP_NAME $APP_VERSION (this may take a minute on first run)..."
 
 xcodebuild \
     -project "$PROJECT_DIR/$APP_NAME.xcodeproj" \
     -scheme "$APP_NAME" \
     -configuration Release \
+    MARKETING_VERSION="$APP_VERSION" \
+    CURRENT_PROJECT_VERSION="$APP_VERSION" \
     CODE_SIGN_IDENTITY="" \
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGNING_ALLOWED=NO \
@@ -83,10 +88,19 @@ fi
 
 success "Build successful!"
 
-# ── Ad-hoc sign with entitlements ────────────
+# ── Sign with entitlements ────────────────────
+# A fixed certificate keeps macOS permissions (Accessibility, Keychain) across updates;
+# ad-hoc signing gives every build a new identity.
+SIGN_IDENTITY="DictationApp Signing"
+if ! security find-identity -p codesigning | grep -q "\"$SIGN_IDENTITY\""; then
+    warn "Certificate \"$SIGN_IDENTITY\" not found — signing ad-hoc (permissions must be re-granted after each update)."
+    SIGN_IDENTITY="-"
+fi
 info "Signing with entitlements..."
 xattr -cr "$BUILD_APP"
-codesign --force --sign - --entitlements "$PROJECT_DIR/$APP_NAME.entitlements" --deep "$BUILD_APP"
+# Sparkle's helpers first, then the app alone so its entitlements aren't copied onto them.
+codesign --force --deep --sign "$SIGN_IDENTITY" "$BUILD_APP/Contents/Frameworks/Sparkle.framework"
+codesign --force --sign "$SIGN_IDENTITY" --entitlements "$PROJECT_DIR/$APP_NAME.entitlements" "$BUILD_APP"
 success "Signed!"
 
 # ── Copy to /Applications ─────────────────────

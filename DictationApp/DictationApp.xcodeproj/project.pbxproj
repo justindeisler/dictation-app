@@ -27,6 +27,9 @@
 		E40000621234567890123456 /* TranscriptionHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000631234567890123456 /* TranscriptionHistoryView.swift */; };
 		E40000641234567890123456 /* RecordingPill.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000651234567890123456 /* RecordingPill.swift */; };
 		E46EC0343501722850571617 /* PasteManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4C2E9A89385016420761957 /* PasteManager.swift */; };
+		E40000681234567890123456 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = E40000691234567890123456 /* Sparkle */; };
+		E400006B1234567890123456 /* UpdateManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E400006C1234567890123456 /* UpdateManager.swift */; };
+		E400006D1234567890123456 /* UpdatePopup.swift in Sources */ = {isa = PBXBuildFile; fileRef = E400006E1234567890123456 /* UpdatePopup.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -51,6 +54,8 @@
 		E40000631234567890123456 /* TranscriptionHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionHistoryView.swift; sourceTree = "<group>"; };
 		E40000651234567890123456 /* RecordingPill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingPill.swift; sourceTree = "<group>"; };
 		E4C2E9A89385016420761957 /* PasteManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteManager.swift; sourceTree = "<group>"; };
+		E400006C1234567890123456 /* UpdateManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateManager.swift; sourceTree = "<group>"; };
+		E400006E1234567890123456 /* UpdatePopup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatePopup.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -60,6 +65,7 @@
 			files = (
 				E40000051234567890123456 /* KeychainAccess in Frameworks */,
 				E400002B1234567890123456 /* KeyboardShortcuts in Frameworks */,
+				E40000681234567890123456 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -119,6 +125,7 @@
 				E40000511234567890123456 /* NotificationThrottler.swift */,
 				E40000531234567890123456 /* ErrorNotifier.swift */,
 				E40000611234567890123456 /* RecentTranscriptionsManager.swift */,
+				E400006C1234567890123456 /* UpdateManager.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -129,6 +136,7 @@
 				E40000211234567890123456 /* SettingsView.swift */,
 				E40000631234567890123456 /* TranscriptionHistoryView.swift */,
 				E40000651234567890123456 /* RecordingPill.swift */,
+				E400006E1234567890123456 /* UpdatePopup.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -160,6 +168,7 @@
 			packageProductDependencies = (
 				E40000041234567890123456 /* KeychainAccess */,
 				E400002C1234567890123456 /* KeyboardShortcuts */,
+				E40000691234567890123456 /* Sparkle */,
 			);
 			productName = DictationApp;
 			productReference = E40000061234567890123456 /* DictationApp.app */;
@@ -192,6 +201,7 @@
 			packageReferences = (
 				E40000141234567890123456 /* XCRemoteSwiftPackageReference "KeychainAccess" */,
 				E400002D1234567890123456 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
+				E400006A1234567890123456 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			productRefGroup = E400000C1234567890123456 /* Products */;
 			projectDirPath = "";
@@ -235,6 +245,8 @@
 				E40000601234567890123456 /* RecentTranscriptionsManager.swift in Sources */,
 				E40000621234567890123456 /* TranscriptionHistoryView.swift in Sources */,
 				E40000641234567890123456 /* RecordingPill.swift in Sources */,
+				E400006B1234567890123456 /* UpdateManager.swift in Sources */,
+				E400006D1234567890123456 /* UpdatePopup.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -455,6 +467,14 @@
 				minimumVersion = 2.0.0;
 			};
 		};
+		E400006A1234567890123456 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.10.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -467,6 +487,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = E400002D1234567890123456 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */;
 			productName = KeyboardShortcuts;
+		};
+		E40000691234567890123456 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E400006A1234567890123456 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
