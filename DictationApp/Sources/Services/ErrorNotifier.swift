@@ -91,11 +91,14 @@ final class ErrorNotifier {
         }
 
         // Get user-friendly message
-        let message: String
+        var message: String
         if let apiError = error as? APIError {
             message = apiError.userMessage
         } else {
             message = error.localizedDescription
+        }
+        if TranscriptionManager.shared.hasFailedRecording {
+            message += " Recording saved: choose Retry Last Recording from the menu."
         }
 
         // Check notification authorization before attempting UNUserNotification

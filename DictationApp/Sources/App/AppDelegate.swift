@@ -323,6 +323,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         let recentItem = NSMenuItem(title: "Recent Transcriptions", action: nil, keyEquivalent: "")
         recentItem.submenu = recentMenu
         menu.addItem(recentItem)
+        // Visible only while a failed recording is kept (see TranscriptionManager)
+        menu.addItem(NSMenuItem(title: "Retry Last Recording", action: #selector(retryLastRecording), keyEquivalent: ""))
         menu.addItem(NSMenuItem.separator())
 
         // Shortcuts info
@@ -351,6 +353,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
             launchItem.state = LoginItemManager.shared.isEnabled() ? .on : .off
         }
 
+        if let retryItem = menu.item(withTitle: "Retry Last Recording") {
+            retryItem.isHidden = !TranscriptionManager.shared.hasFailedRecording || AudioRecorder.shared.isRecording
+        }
+
         // Dynamically populate Recent Transcriptions submenu
         recentMenu.removeAllItems()
         if let recent = RecentTranscriptionsManager.shared.getMostRecent() {
@@ -366,6 +372,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
         }
     }
 
+    @objc func retryLastRecording() {
+        Task { await TranscriptionManager.shared.retryFailedRecording() }
+    }
+
     @objc func openSettings() {
         if settingsWindowController == nil {
             let settingsView = SettingsView()
@@ -374,7 +384,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
             let window = NSWindow(contentViewController: hostingController)
             window.title = "DictationApp Settings"
             window.styleMask = [.titled, .closable]  // No resize - fixed layout
-            window.setContentSize(NSSize(width: 500, height: 370))
+            window.setContentSize(NSSize(width: 500, height: 500))
             window.center()
 
             // User decision: separate floating window

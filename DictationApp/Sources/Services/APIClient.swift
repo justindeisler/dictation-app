@@ -5,7 +5,8 @@ private let logger = Logger(subsystem: "com.dictationapp.DictationApp", category
 
 enum APIError: LocalizedError {
     case invalidAPIKey
-    case rateLimitExceeded
+    /// `retryAfter`: seconds until a key is usable again, from Groq's retry-after header.
+    case rateLimitExceeded(retryAfter: TimeInterval?)
     case serverError(Int, message: String? = nil)
     case networkError(Error)
     case invalidResponse
@@ -20,8 +21,12 @@ enum APIError: LocalizedError {
         switch self {
         case .invalidAPIKey:
             return "The API key is invalid. Please check your key at console.groq.com"
-        case .rateLimitExceeded:
-            return "Rate limit exceeded. Please wait a few minutes and try again."
+        case .rateLimitExceeded(let retryAfter):
+            guard let retryAfter else {
+                return "Rate limit exceeded. Please wait a few minutes and try again."
+            }
+            let time = Date().addingTimeInterval(retryAfter).formatted(date: .omitted, time: .shortened)
+            return "All Groq API keys are rate-limited until \(time)."
         case .serverError(let code, let message):
             if let message = message {
                 return "Server error (\(code)): \(message)"
@@ -111,7 +116,7 @@ final class APIClient: Sendable {
         case 401:
             throw APIError.invalidAPIKey
         case 429:
-            throw APIError.rateLimitExceeded
+            throw APIError.rateLimitExceeded(retryAfter: nil)
         default:
             throw APIError.serverError(httpResponse.statusCode)
         }
@@ -124,8 +129,9 @@ final class APIClient: Sendable {
     ///   - model: Groq Whisper model id ("whisper-large-v3" or "whisper-large-v3-turbo").
     ///   - prompt: Optional context prompt (≤224 tokens) to bias vocabulary, punctuation,
     ///             and homophone resolution. Crucial for technical terms like "Claude" vs "Cloud".
+    ///   - apiKey: Groq key to send with; TranscriptionManager picks it and switches on 429.
     /// - Returns: TranscriptionResult containing the transcribed text
-    func transcribe(audioURL: URL, language: String?, model: String, prompt: String? = nil) async throws -> TranscriptionResult {
+    func transcribe(audioURL: URL, language: String?, model: String, prompt: String? = nil, apiKey: String) async throws -> TranscriptionResult {
         // Validate file exists and check size
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: audioURL.path) else {
@@ -141,11 +147,6 @@ final class APIClient: Sendable {
         guard fileSize <= maxFileSize else {
             logger.error("File too large: \(fileSize) > \(self.maxFileSize)")
             throw APIError.fileTooLarge(size: fileSize, limit: maxFileSize)
-        }
-
-        // Load API key (MainActor isolated)
-        guard let apiKey = await KeychainManager.shared.loadAPIKey() else {
-            throw APIError.invalidAPIKey
         }
 
         // Load audio data
@@ -202,9 +203,10 @@ final class APIClient: Sendable {
         request.httpBody = body
         let bodyKB = Double(body.count) / 1024.0
 
-        // Send request with retry logic for transient network errors AND retryable HTTP
-        // statuses (429 with Retry-After honoring, 5xx with exponential backoff).
-        // Without HTTP-level retry, a single Groq blip surfaces as a user-facing failure.
+        // Send request with retry logic for transient network errors AND 5xx statuses
+        // (exponential backoff). Without HTTP-level retry, a single Groq blip surfaces as a
+        // user-facing failure. 429 is not retried here: the key is used up, so
+        // TranscriptionManager switches to the next key right away.
         logger.info("Sending transcription request to Groq API (body \(String(format: "%.1f", bodyKB)) KB)")
         var data: Data = Data()
         var response: URLResponse = URLResponse()
@@ -251,14 +253,13 @@ final class APIClient: Sendable {
             }
 
             let status = httpResponse.statusCode
-            let retryable = status == 429 || (500...599).contains(status)
-            if retryable && attempt < maxRetries {
-                nextDelaySeconds = Self.httpBackoffSeconds(status: status, response: httpResponse, attempt: attempt)
+            if (500...599).contains(status) && attempt < maxRetries {
+                nextDelaySeconds = Self.networkBackoffSeconds(attempt: attempt)
                 logger.warning("HTTP \(status) — retrying after \(nextDelaySeconds)s (attempt \(attempt + 1)/\(maxRetries + 1))")
                 continue
             }
 
-            // Either a final status (2xx/4xx-non-429) or exhausted retries on a retryable status.
+            // Either a final status (2xx/4xx) or exhausted retries on a 5xx.
             // Fall through to the switch below which handles all status codes uniformly.
             lastError = nil
             succeeded = true
@@ -297,8 +298,10 @@ final class APIClient: Sendable {
             logger.error("API key invalid (401)")
             throw APIError.invalidAPIKey
         case 429:
-            logger.error("Rate limited (429)")
-            throw APIError.rateLimitExceeded
+            let retryAfter = httpResponse.value(forHTTPHeaderField: "Retry-After")
+                .flatMap { TimeInterval($0.trimmingCharacters(in: .whitespaces)) }
+            logger.warning("Rate limited (429), retry-after=\(retryAfter.map { String(Int($0)) } ?? "none", privacy: .public)s")
+            throw APIError.rateLimitExceeded(retryAfter: retryAfter)
         default:
             let rawBody = String(data: data, encoding: .utf8) ?? "<non-utf8>"
             logger.error("API error: status=\(httpResponse.statusCode), body=\(rawBody, privacy: .public)")
@@ -320,24 +323,13 @@ final class APIClient: Sendable {
         }
     }
 
-    /// Exponential backoff for transient network errors: 2s, 5s, 10s.
+    /// Exponential backoff for transient network errors and 5xx: 2s, 5s, 10s.
     private static func networkBackoffSeconds(attempt: Int) -> UInt64 {
         switch attempt {
         case 0: return 2
         case 1: return 5
         default: return 10
         }
-    }
-
-    /// Backoff for retryable HTTP statuses. Honors Retry-After on 429
-    /// (seconds form; capped at 30 s). Falls back to exponential 2/5/10 s.
-    private static func httpBackoffSeconds(status: Int, response: HTTPURLResponse, attempt: Int) -> UInt64 {
-        if status == 429,
-           let retryAfter = response.value(forHTTPHeaderField: "Retry-After"),
-           let seconds = UInt64(retryAfter.trimmingCharacters(in: .whitespaces)) {
-            return min(seconds, 30)
-        }
-        return networkBackoffSeconds(attempt: attempt)
     }
 }
 

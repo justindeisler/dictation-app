@@ -32,7 +32,7 @@ Menu bar-only macOS app (`LSUIElement=true`) that records speech, sends it to Gr
 
 ### Core Flow
 
-**Hotkey (Option+Space)** → `HotkeyManager` → `AudioRecorder.startRecording()` (16kHz mono WAV to temp file) → **Hotkey again** → `AudioRecorder.stopRecording()` → posts `recordingDidStop` notification → `TranscriptionManager` picks it up → `APIClient.transcribe()` (multipart POST to `api.groq.com/openai/v1/audio/transcriptions`, model `whisper-large-v3` by default, `whisper-large-v3-turbo` selectable in Settings via `@AppStorage("transcriptionModel")`) → `PasteManager.pasteText()` (writes to clipboard, simulates Cmd+V via Accessibility API)
+**Hotkey (Option+Space)** → `HotkeyManager` → `AudioRecorder.startRecording()` (16kHz mono WAV to temp file) → **Hotkey again** → `AudioRecorder.stopRecording()` → posts `recordingDidStop` notification → `TranscriptionManager` picks it up → `APIClient.transcribe()` with the first usable key from Settings (on 429/401 `TranscriptionManager` resends the same file with the next key; if every key fails, the recording is kept in Application Support for the "Retry Last Recording" menu item) (multipart POST to `api.groq.com/openai/v1/audio/transcriptions`, model `whisper-large-v3` by default, `whisper-large-v3-turbo` selectable in Settings via `@AppStorage("transcriptionModel")`) → `PasteManager.pasteText()` (writes to clipboard, simulates Cmd+V via Accessibility API)
 
 ### Wiring
 
@@ -49,7 +49,7 @@ Menu bar-only macOS app (`LSUIElement=true`) that records speech, sends it to Gr
 | `APIClient` | Groq API client with error classification, separate URLSessions (10s validation, 60s transcription) |
 | `PasteManager` | Clipboard write + Cmd+V simulation via `CGEventCreateKeyboardEvent` / Accessibility API |
 | `ErrorNotifier` | User-facing error notifications, uses `NotificationThrottler` (5s minimum interval per category) |
-| `KeychainManager` | API key storage in macOS Keychain (service: `com.dictationapp.DictationApp`, key: `groq_api_key`) |
+| `KeychainManager` | Ordered list of API keys in macOS Keychain (service: `com.dictationapp.DictationApp`, key: `groq_api_keys`, legacy `groq_api_key` read as fallback); per-key block times after 429 (in memory) and audio-seconds usage (UserDefaults `apiKeyUsage`, by SHA-256 fingerprint) |
 
 ### Entitlements
 

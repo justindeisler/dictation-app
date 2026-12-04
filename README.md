@@ -68,7 +68,7 @@ Groq offers a generous free tier — more than enough for personal dictation use
 ### Settings
 
 Click the menu bar icon → Settings to configure:
-- **API Key** — your Groq API key (stored in Keychain)
+- **API Keys** — one or more Groq API keys (stored in Keychain). They are used one after another: when one hits its Groq limit, the next takes over automatically. Each key shows its status and the audio minutes used in the last hour and 24 hours
 - **Language** — transcription language
 - **Keyboard Shortcut** — change the global hotkey
 - **Launch at Login** — start DictationApp when you log in

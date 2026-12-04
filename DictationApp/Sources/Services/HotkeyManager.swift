@@ -71,6 +71,12 @@ final class HotkeyManager {
             }
             return false
         }
+        // Every key is known to be used up: don't record what can't be transcribed yet.
+        guard !KeychainManager.shared.usableAPIKeys().isEmpty else {
+            let error = APIError.rateLimitExceeded(retryAfter: KeychainManager.shared.secondsUntilNextKey())
+            Task { await ErrorNotifier.shared.showTranscriptionError(error) }
+            return false
+        }
         return true
     }
 
