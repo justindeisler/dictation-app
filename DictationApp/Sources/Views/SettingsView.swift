@@ -71,7 +71,7 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    Text("Specifying a language improves accuracy and speed")
+                    Text("Pick your language for the best accuracy. Auto-detect cannot correct names like Claude.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
