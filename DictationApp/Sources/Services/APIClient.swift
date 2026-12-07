@@ -168,7 +168,7 @@ final class APIClient: Sendable {
 
         // Add file field — use actual file extension to set correct MIME type
         let fileExtension = audioURL.pathExtension.lowercased()
-        let mimeType = fileExtension == "m4a" ? "audio/mp4" : "audio/wav"
+        let mimeType = ["m4a": "audio/mp4", "flac": "audio/flac"][fileExtension] ?? "audio/wav"
         let uploadFilename = "audio.\(fileExtension)"
         body.append("--\(boundary)\r\n")
         body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(uploadFilename)\"\r\n")
@@ -180,6 +180,11 @@ final class APIClient: Sendable {
         body.append("--\(boundary)\r\n")
         body.append("Content-Disposition: form-data; name=\"model\"\r\n\r\n")
         body.append("\(model)\r\n")
+
+        // Same text as the default format, plus Whisper's confidence per segment for the log.
+        body.append("--\(boundary)\r\n")
+        body.append("Content-Disposition: form-data; name=\"response_format\"\r\n\r\n")
+        body.append("verbose_json\r\n")
 
         // Add language field if specified
         if let language = language, language != "auto" {
@@ -289,6 +294,10 @@ final class APIClient: Sendable {
             do {
                 let result = try decoder.decode(TranscriptionResult.self, from: data)
                 logger.info("Transcription succeeded: \(result.text.prefix(80), privacy: .public)")
+                // Kept by the system (numbers only), so a bad transcription can be traced later.
+                let worstLogprob = result.segments?.compactMap(\.avgLogprob).min() ?? 0
+                let noSpeech = result.segments?.compactMap(\.noSpeechProb).max() ?? 0
+                logger.notice("Whisper confidence for \(fileSize) bytes: worst avg_logprob \(String(format: "%.2f", worstLogprob), privacy: .public), highest no_speech_prob \(String(format: "%.2f", noSpeech), privacy: .public)")
                 return result
             } catch {
                 logger.error("Failed to decode response: \(error.localizedDescription, privacy: .public)")

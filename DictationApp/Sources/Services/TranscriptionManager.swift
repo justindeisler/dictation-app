@@ -79,22 +79,50 @@ final class TranscriptionManager {
             object: nil
         )
 
+        // Whisper loses speech in files longer than its 30 s window, so it gets one piece per
+        // window. A recording that cannot be split is sent whole.
+        let whole = AudioSplitter.Piece(url: audioURL, seconds: durationEstimate)
+        let pieces = await Task.detached { () -> [AudioSplitter.Piece] in
+            do {
+                return try AudioSplitter.pieces(of: audioURL)
+            } catch {
+                logger.error("Could not split recording, sending it whole: \(error.localizedDescription, privacy: .public)")
+                return [whole]
+            }
+        }.value
+        defer {
+            for piece in pieces where piece.url != audioURL { try? fileManager.removeItem(at: piece.url) }
+        }
+
+        guard !pieces.isEmpty else {
+            logger.warning("Recording holds no speech")
+            removeRecording(audioURL)
+            NotificationCenter.default.post(
+                name: .transcriptionDidFail,
+                object: nil,
+                userInfo: ["error": APIError.serverError(0, message: "No speech detected. Check your microphone.")]
+            )
+            return nil
+        }
+
         do {
             let prompt = transcriptionPrompt(for: language)
             logger.info("Starting transcription for: \(audioURL.lastPathComponent, privacy: .public)")
-            let result = try await transcribeWithKeyFailover(
-                audioURL: audioURL, language: language, model: model, prompt: prompt, audioSeconds: durationEstimate
-            )
-            logger.info("Transcription complete: \(result.text.prefix(80), privacy: .public)")
-            removeRecording(audioURL)
+            let text = try await transcribe(pieces: pieces, language: language, model: model, prompt: prompt)
+            logger.info("Transcription complete: \(text.prefix(80), privacy: .public)")
+            // Numbers only, at a level the system keeps: few words for many seconds means lost speech.
+            let speechSeconds = pieces.reduce(0) { $0 + $1.seconds }
+            let wordCount = text.split(whereSeparator: \.isWhitespace).count
+            logger.notice("Transcribed ~\(String(format: "%.1f", durationEstimate), privacy: .public)s of audio (\(String(format: "%.1f", speechSeconds), privacy: .public)s of speech in \(pieces.count) pieces) into \(wordCount) words")
+            finishRecording(audioURL)
 
             // Post notification for Phase 4 paste integration
             NotificationCenter.default.post(
                 name: .transcriptionDidComplete,
-                object: result.text
+                object: text
             )
 
-            return result.text
+            return text
         } catch {
             // Keep the audio before reporting, so the error notification can point to the retry.
             keepFailedRecording(audioURL)
@@ -118,6 +146,35 @@ final class TranscriptionManager {
         }
     }
 
+    // MARK: - Pieces
+
+    /// Sends the pieces, 4 at a time, and joins their texts in recording order.
+    private func transcribe(
+        pieces: [AudioSplitter.Piece], language: String?, model: String, prompt: String
+    ) async throws -> String {
+        var texts: [Int: String] = [:]
+        // No pacing between batches: past Groq's 20 requests per minute, `transcribeWithKeyFailover`
+        // switches keys or waits the few seconds Groq asks for.
+        for batch in stride(from: 0, to: pieces.count, by: 4) {
+            let done = try await withThrowingTaskGroup(of: (Int, String).self) { group in
+                for index in batch..<min(batch + 4, pieces.count) {
+                    group.addTask {
+                        let result = try await self.transcribeWithKeyFailover(
+                            audioURL: pieces[index].url, language: language, model: model,
+                            prompt: prompt, audioSeconds: pieces[index].seconds
+                        )
+                        return (index, result.text.trimmingCharacters(in: .whitespacesAndNewlines))
+                    }
+                }
+                var done: [(Int, String)] = []
+                for try await result in group { done.append(result) }
+                return done
+            }
+            for (index, text) in done { texts[index] = text }
+        }
+        return pieces.indices.compactMap { texts[$0] }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     // MARK: - API Key Failover
 
     /// Sends the recording with the first usable key. When Groq says that key is used up (429)
@@ -126,30 +183,39 @@ final class TranscriptionManager {
         audioURL: URL, language: String?, model: String, prompt: String, audioSeconds: TimeInterval
     ) async throws -> TranscriptionResult {
         let keychain = KeychainManager.shared
-        let keys = keychain.usableAPIKeys()
-        var lastError: APIError = keychain.hasAPIKey()
-            ? .rateLimitExceeded(retryAfter: keychain.secondsUntilNextKey())
-            : .invalidAPIKey
+        var shortWaits = 0
+        while true {
+            let keys = keychain.usableAPIKeys()
+            var lastError: APIError = keychain.hasAPIKey()
+                ? .rateLimitExceeded(retryAfter: keychain.secondsUntilNextKey())
+                : .invalidAPIKey
 
-        for (index, key) in keys.enumerated() {
-            do {
-                let result = try await APIClient.shared.transcribe(
-                    audioURL: audioURL, language: language, model: model, prompt: prompt, apiKey: key
-                )
-                // Groq bills at least 10 s of audio per request.
-                keychain.recordUsage(key, seconds: max(10, audioSeconds))
-                return result
-            } catch APIError.rateLimitExceeded(let retryAfter) {
-                keychain.markUnavailable(key, for: retryAfter)
-                lastError = .rateLimitExceeded(retryAfter: keychain.secondsUntilNextKey())
-                logger.info("Usable API key \(index + 1)/\(keys.count) is used up, switching to the next one")
-            } catch APIError.invalidAPIKey {
-                keychain.markUnavailable(key, for: 3600)
-                lastError = .invalidAPIKey
-                logger.warning("Usable API key \(index + 1)/\(keys.count) was rejected (401), switching to the next one")
+            for (index, key) in keys.enumerated() {
+                do {
+                    let result = try await APIClient.shared.transcribe(
+                        audioURL: audioURL, language: language, model: model, prompt: prompt, apiKey: key
+                    )
+                    // Groq bills at least 10 s of audio per request.
+                    keychain.recordUsage(key, seconds: max(10, audioSeconds))
+                    return result
+                } catch APIError.rateLimitExceeded(let retryAfter) {
+                    keychain.markUnavailable(key, for: retryAfter)
+                    lastError = .rateLimitExceeded(retryAfter: keychain.secondsUntilNextKey())
+                    logger.info("Usable API key \(index + 1)/\(keys.count) is used up, switching to the next one")
+                } catch APIError.invalidAPIKey {
+                    keychain.markUnavailable(key, for: 3600)
+                    lastError = .invalidAPIKey
+                    logger.warning("Usable API key \(index + 1)/\(keys.count) was rejected (401), switching to the next one")
+                }
             }
+
+            // A recording of more than 20 pieces exceeds Groq's requests per minute (measured: 429 with
+            // retry-after 3 s). That clears in seconds, unlike a used-up hourly quota, so wait it out
+            // instead of failing the whole dictation.
+            guard case .rateLimitExceeded(let wait?) = lastError, wait <= 30, shortWaits < 10 else { throw lastError }
+            shortWaits += 1
+            try await Task.sleep(for: .seconds(max(0, wait) + 0.5))
         }
-        throw lastError
     }
 
     // MARK: - Failed Recording
@@ -194,6 +260,30 @@ final class TranscriptionManager {
         }
     }
 
+    /// Deletes a transcribed recording. After
+    /// `defaults write com.dictationapp.DictationApp keepRecordings -bool true` the newest 10 stay in
+    /// Application Support instead, so a bad transcription can be sent again and compared.
+    private func finishRecording(_ audioURL: URL) {
+        guard UserDefaults.standard.bool(forKey: "keepRecordings") else {
+            removeRecording(audioURL)
+            return
+        }
+        let fileManager = FileManager.default
+        let folder = failedRecordingURL.deletingLastPathComponent().appendingPathComponent("Recordings")
+        do {
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            let name = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+            try fileManager.moveItem(at: audioURL, to: folder.appendingPathComponent("\(name).\(audioURL.pathExtension)"))
+            // ISO names sort by time.
+            for old in try fileManager.contentsOfDirectory(atPath: folder.path).sorted().dropLast(10) {
+                try? fileManager.removeItem(at: folder.appendingPathComponent(old))
+            }
+        } catch {
+            logger.error("Could not keep recording: \(error.localizedDescription, privacy: .public)")
+            removeRecording(audioURL)
+        }
+    }
+
     private func removeRecording(_ audioURL: URL) {
         do {
             try FileManager.default.removeItem(at: audioURL)
@@ -207,14 +297,17 @@ final class TranscriptionManager {
 
     /// Build the `prompt` sent to Groq Whisper so names like "Claude" aren't heard as "Cloud".
     ///
-    /// Kept short on purpose: long vocabulary prompts make Whisper insert words that were never
-    /// spoken, and an English term list pushed German dictation toward English ("Thank you.").
-    /// `auto` gets bare names only (no sentence structure → no language bias).
+    /// One short, complete sentence in the language of the recording, and nothing else.
+    /// Measured on 5 Dec 2026 with whisper-large-v3:
+    /// - a bare name list ("Claude, Claude Code, Anthropic") made Whisper drop whole passages of
+    ///   long recordings and invent words ("Aanthropic Codes"),
+    /// - a sentence in the wrong language made it translate the recording.
+    /// So `auto`, where the language is not known, sends no prompt.
     private func transcriptionPrompt(for language: String?) -> String {
         switch language {
-        case "en": return "I'm working with Claude Code and the Anthropic API."
-        case "de": return "Ich arbeite mit Claude Code und der Anthropic-API."
-        default: return "Claude, Claude Code, Anthropic"
+        case "en": return "I'm working with Claude Code, the Anthropic API and Groq."
+        case "de": return "Ich arbeite mit Claude Code, der Anthropic-API und Groq."
+        default: return ""
         }
     }
 }

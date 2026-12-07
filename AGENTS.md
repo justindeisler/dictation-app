@@ -28,7 +28,7 @@ xcodebuild -resolvePackageDependencies \
   -project DictationApp/DictationApp.xcodeproj -scheme DictationApp
 ```
 
-There is no test target. Xcode 15.4+ with Swift 6.0 is required. Deployment target is macOS 14.0+.
+There is no test target. `./tests/test_splitter.sh` checks `AudioSplitter` with the Swift compiler alone. Xcode 15.4+ with Swift 6.0 is required. Deployment target is macOS 14.0+.
 
 ## Architecture
 
@@ -36,7 +36,7 @@ Menu bar-only macOS app (`LSUIElement=true`) that records speech, sends it to Gr
 
 ### Core Flow
 
-**Hotkey (Option+Space)** → `HotkeyManager` → `AudioRecorder.startRecording()` (16kHz mono WAV to temp file) → **Hotkey again** → `AudioRecorder.stopRecording()` → posts `recordingDidStop` notification → `TranscriptionManager` picks it up → `APIClient.transcribe()` with the first usable key from Settings (on 429/401 `TranscriptionManager` resends the same file with the next key; if every key fails, the recording is kept in Application Support for the "Retry Last Recording" menu item) (multipart POST to `api.groq.com/openai/v1/audio/transcriptions`, model `whisper-large-v3` by default, `whisper-large-v3-turbo` selectable in Settings via `@AppStorage("transcriptionModel")`) → `PasteManager.pasteText()` (writes to clipboard, simulates Cmd+V via Accessibility API)
+**Hotkey (Option+Space)** → `HotkeyManager` → `AudioRecorder.startRecording()` (16kHz mono AAC/m4a to temp file) → **Hotkey again** → `AudioRecorder.stopRecording()` → posts `recordingDidStop` notification → `TranscriptionManager` picks it up → `AudioSplitter.pieces()` leaves out long silences and cuts the speech into FLAC pieces of at most 28 s, because Whisper loses speech in files longer than its 30 s window → `APIClient.transcribe()` per piece, 4 at a time, with the first usable key from Settings (on 429/401 `TranscriptionManager` resends the same piece with the next key; if every key fails, the recording is kept in Application Support for the "Retry Last Recording" menu item) (multipart POST to `api.groq.com/openai/v1/audio/transcriptions`, model `whisper-large-v3` by default, `whisper-large-v3-turbo` selectable in Settings via `@AppStorage("transcriptionModel")`) → `PasteManager.pasteText()` (writes to clipboard, simulates Cmd+V via Accessibility API)
 
 ### Wiring
 
@@ -50,6 +50,7 @@ Menu bar-only macOS app (`LSUIElement=true`) that records speech, sends it to Gr
 | Service | Purpose |
 |---------|---------|
 | `TranscriptionManager` | Orchestrates record → API → paste pipeline |
+| `AudioSplitter` | Leaves out long silences and cuts a recording into FLAC pieces of at most 28 s, one Whisper window each |
 | `APIClient` | Groq API client with error classification, separate URLSessions (10s validation, 60s transcription) |
 | `PasteManager` | Clipboard write + Cmd+V simulation via `CGEventCreateKeyboardEvent` / Accessibility API |
 | `ErrorNotifier` | User-facing error notifications, uses `NotificationThrottler` (5s minimum interval per category) |
