@@ -184,7 +184,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
     @objc func handleTranscriptionComplete(_ notification: Notification) {
         // Reset icon to idle on successful transcription (ERR-04)
         statusItem?.button?.toolTip = "DictationApp"
-        updateMenuBarIcon(state: .idle)
+        // The pill's check mark only when there is text to paste.
+        let hasText = (notification.object as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        updateMenuBarIcon(state: .idle, succeeded: hasText)
 
         guard let text = notification.object as? String else {
             print("Transcription notification missing text")
@@ -201,8 +203,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
     }
 
     @objc func handleTranscriptionFailed(_ notification: Notification) {
-        // Show error state in menu bar (transient, auto-resets - ERR-04)
-        updateMenuBarIcon(state: .error)
+        // Show error state in menu bar (transient, auto-resets - ERR-04); the pill also names the reason.
+        updateMenuBarIcon(state: .error, failure: (notification.userInfo?["error"] as? APIError)?.pillHint)
 
         // TranscriptionManager posts error.userMessage as notification.object (string)
         // Support both: Error in userInfo (preferred) or legacy string as object
@@ -236,8 +238,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotifi
 
     // MARK: - Menu Bar Icon
 
-    func updateMenuBarIcon(state: MenuBarIconState) {
-        RecordingPillController.shared.update(for: state)
+    func updateMenuBarIcon(state: MenuBarIconState, succeeded: Bool = false,
+                           failure: (symbol: String, text: String)? = nil) {
+        // An earlier dictation that finishes or fails must not hide the pill of one already recording.
+        if state != .recording, AudioRecorder.shared.isRecording { return }
+        RecordingPillController.shared.update(for: state, succeeded: succeeded, failure: failure)
         guard let button = statusItem?.button else { return }
         currentIconState = state
 

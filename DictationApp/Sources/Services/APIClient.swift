@@ -44,6 +44,21 @@ enum APIError: LocalizedError {
             return String(format: "Audio file too large (%.1f MB). Maximum size is %.0f MB.", sizeMB, limitMB)
         }
     }
+
+    /// SF Symbol and a few words for the recording pill, which has room for about 20 characters.
+    var pillHint: (symbol: String, text: String) {
+        switch self {
+        case .invalidAPIKey: ("key.slash", "API key invalid")
+        case .rateLimitExceeded: ("hourglass", "Rate limit reached")
+        case .networkError: ("wifi.slash", "No connection")
+        case .timeout: ("wifi.exclamationmark", "Connection timed out")
+        // Code 0 marks a problem with the recording itself; its message starts with the short form.
+        case .serverError(0, let message?): ("mic.slash", String(message.prefix { $0 != "." }))
+        case .serverError(let code, _): ("exclamationmark.icloud", "Server error \(code)")
+        case .invalidResponse: ("exclamationmark.triangle", "Unexpected response")
+        case .fileTooLarge: ("exclamationmark.triangle", "Recording too large")
+        }
+    }
 }
 
 /// Handles all communication with the Groq API
