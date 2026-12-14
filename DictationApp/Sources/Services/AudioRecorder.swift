@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import CoreAudio
 import os
 
 /// Errors that can occur during audio recording
@@ -24,10 +25,17 @@ private let logger = Logger(subsystem: "com.dictationapp.DictationApp", category
 
 /// Records audio to m4a/AAC files compatible with Groq Whisper API (16kHz mono)
 @MainActor
-final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
+final class AudioRecorder: NSObject, AVAudioRecorderDelegate, AVCaptureFileOutputRecordingDelegate {
     static let shared = AudioRecorder()
 
     private var recorder: AVAudioRecorder?
+    // Used instead of `recorder` to record from the Mac's own microphone: AVAudioRecorder only
+    // follows the system input.
+    // shortcut: a capture session loses the first 0.3 s of a recording, 0.6 s the first time
+    // (AVAudioRecorder: none); write its buffers with an AVAssetWriter when dictations with a
+    // headset start cut off.
+    private var session: AVCaptureSession?
+    private var output: AVCaptureAudioFileOutput?
     private var recordingURL: URL?
     private(set) var isRecording: Bool = false
     /// True while stopRecording() is awaiting the AAC encoder's finalize delegate.
@@ -59,6 +67,50 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
         super.init()
     }
 
+    /// The Mac's own microphone when the system input is a Bluetooth headset, nil otherwise.
+    /// macOS makes AirPods the input while they play another device's audio, then refuses to
+    /// take them over for a recording, and the recording gets only silence.
+    private var microphoneInsteadOfBluetooth: AVCaptureDevice? {
+        // Asked from Core Audio: the first AVCaptureDevice lookup would delay the first recording.
+        var device = AudioDeviceID(0), transport = UInt32(0), size = UInt32(MemoryLayout<UInt32>.size)
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device)
+        address.mSelector = kAudioDevicePropertyTransportType
+        AudioObjectGetPropertyData(device, &address, 0, nil, &size, &transport)
+        guard [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(transport) else {
+            return nil
+        }
+        return AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified)
+            .devices.first { UInt32(bitPattern: $0.transportType) == kAudioDeviceTransportTypeBuiltIn }
+    }
+
+    /// Starts recording from the given microphone; false leaves the system input to try.
+    private func startCapture(from microphone: AVCaptureDevice, to url: URL) -> Bool {
+        let session = AVCaptureSession()
+        let output = AVCaptureAudioFileOutput()
+        guard let input = try? AVCaptureDeviceInput(device: microphone),
+              session.canAddInput(input), session.canAddOutput(output) else { return false }
+        session.addInput(input)
+        session.addOutput(output)
+        output.audioSettings = audioSettings  // after joining the session: set before, the sample rate is ignored
+        session.startRunning()
+        guard session.isRunning else { return false }
+        logger.info("System input is a Bluetooth headset, recording from \(microphone.localizedName, privacy: .public)")
+        output.startRecording(to: url, outputFileType: .m4a, recordingDelegate: self)
+        self.session = session
+        self.output = output
+        return true
+    }
+
+    private func releaseMicrophone() {
+        session?.stopRunning()
+        recorder = nil
+        session = nil
+        output = nil
+    }
+
     /// Start recording audio to a temporary file
     /// - Throws: AudioRecorderError if recording cannot start
     func startRecording() throws {
@@ -77,27 +129,30 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
         let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
         logger.info("Starting recording to \(tempURL.lastPathComponent, privacy: .public)")
 
-        // Initialize recorder with settings
-        do {
-            recorder = try AVAudioRecorder(url: tempURL, settings: audioSettings)
-        } catch {
-            logger.error("Failed to create AVAudioRecorder: \(error.localizedDescription, privacy: .public)")
-            throw AudioRecorderError.invalidURL
-        }
+        let usesCapture = microphoneInsteadOfBluetooth.map { startCapture(from: $0, to: tempURL) } ?? false
+        if !usesCapture {
+            // Initialize recorder with settings
+            do {
+                recorder = try AVAudioRecorder(url: tempURL, settings: audioSettings)
+            } catch {
+                logger.error("Failed to create AVAudioRecorder: \(error.localizedDescription, privacy: .public)")
+                throw AudioRecorderError.invalidURL
+            }
 
-        guard let recorder = recorder else {
-            throw AudioRecorderError.failedToStart
-        }
+            guard let recorder = recorder else {
+                throw AudioRecorderError.failedToStart
+            }
 
-        recorder.delegate = self
-        recorder.isMeteringEnabled = true  // feeds the recording pill's waveform
+            recorder.delegate = self
+            recorder.isMeteringEnabled = true  // feeds the recording pill's waveform
 
-        // Prepare and start recording
-        recorder.prepareToRecord()
+            // Prepare and start recording
+            recorder.prepareToRecord()
 
-        guard recorder.record() else {
-            logger.error("AVAudioRecorder.record() returned false")
-            throw AudioRecorderError.failedToStart
+            guard recorder.record() else {
+                logger.error("AVAudioRecorder.record() returned false")
+                throw AudioRecorderError.failedToStart
+            }
         }
 
         recordingURL = tempURL
@@ -130,7 +185,7 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
     ///
     /// - Returns: URL to the fully-finalized recording, or nil on error / no active recording.
     func stopRecording() async -> URL? {
-        guard isRecording, let recorder = recorder else {
+        guard isRecording else {
             logger.warning("stopRecording called but not recording")
             return nil
         }
@@ -144,9 +199,9 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
         // Short-circuit if encoder reported an error mid-recording.
         if let captureError = recordingError {
             logger.error("Capture error before stop: \(captureError.localizedDescription, privacy: .public)")
-            recorder.stop()                  // still flush; ignore the result
+            recorder?.stop()                 // still flush; ignore the result
             isFinalizing = false
-            self.recorder = nil
+            releaseMicrophone()
             return nil
         }
 
@@ -155,8 +210,10 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
         // resumes the continuation; later callers are no-ops.
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             self.finalizationContinuation = cont
-            recorder.stop()                         // delegate fires AFTER frames flushed
-            // Safety net: rare AVAudioRecorder corner case where the finish delegate never fires.
+            recorder?.stop()                        // delegate fires AFTER frames flushed
+            output?.stopRecording()                 // likewise, after the file is written
+            // Safety net: rare AVAudioRecorder corner case where the finish delegate never fires,
+            // and a capture that already ended by itself with a complete file (microphone unplugged).
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 self.resolveFinalization(success: false)
@@ -164,7 +221,7 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
         }
 
         isFinalizing = false
-        self.recorder = nil
+        releaseMicrophone()
 
         // Verify the finalized file is present and non-trivial.
         guard let url = recordingURL,
@@ -185,10 +242,12 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
 
     /// Input level 0…1 for the recording pill's waveform; 0 when not recording.
     var normalizedLevel: Float {
-        guard isRecording, let recorder else { return 0 }
-        recorder.updateMeters()
+        guard isRecording else { return 0 }
+        recorder?.updateMeters()
+        let power = recorder?.averagePower(forChannel: 0)
+            ?? output?.connections.first?.audioChannels.first?.averagePowerLevel ?? -160
         // Speech sits roughly between -50 dB (quiet) and -10 dB (loud).
-        return max(0, min(1, (recorder.averagePower(forChannel: 0) + 50) / 40))
+        return max(0, min(1, (power + 50) / 40))
     }
 
     /// Resolve the pending finalization continuation exactly once.
@@ -221,6 +280,22 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
         }
         Task { @MainActor in
             self.resolveFinalization(success: flag)
+        }
+    }
+
+    // MARK: - AVCaptureFileOutputRecordingDelegate
+
+    nonisolated func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL,
+                                from connections: [AVCaptureConnection], error: Error?) {
+        // An error can still leave a complete file, for example when the microphone is unplugged.
+        let complete = error == nil
+            || (error as NSError?)?.userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool == true
+        if let error {
+            logger.error("Capture ended with error: \(error.localizedDescription, privacy: .public)")
+        }
+        Task { @MainActor in
+            if !complete { self.recordingError = error }
+            self.resolveFinalization(success: complete)
         }
     }
 }
